@@ -44,7 +44,7 @@ export function CarbonSite() {
           <Current />
         </div>
       </main>
-      <WeaveTuningPanel />
+      <WeaveTuningPanel mode={mode} />
     </>
   )
 }

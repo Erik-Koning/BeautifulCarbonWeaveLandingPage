@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef } from 'react'
-import { WEAVE_TUNING } from '@/components/weave-tuning'
+import { WEAVE_TUNING, type WeaveTuning } from '@/components/weave-tuning'
 
 /**
  * Procedural 2/2-twill carbon-fiber weave, rendered as a single full-screen
@@ -64,8 +64,27 @@ uniform float u_raySpread;// dark: streak feather cone width
 uniform float u_rayJitter;// dark: streak direction wobble
 uniform float u_rayLean;  // dark: streak outward lean
 
+// Directional tow lighting (anisotropic carbon-fiber reflection)
+uniform float u_lightAngle; // idle light direction, radians
+uniform float u_lightMix;   // cursor takeover as light source, 0..1
+uniform float u_litBaseH;   // horizontal tows: base level offset
+uniform float u_litBaseV;   // vertical tows: base level offset
+uniform float u_gradIntH;   // horizontal: lengthwise gradient intensity
+uniform float u_gradIntV;   // vertical: lengthwise gradient intensity
+uniform float u_gradMidH;   // horizontal: middle-shade position
+uniform float u_gradMidV;   // vertical: middle-shade position
+uniform vec3  u_gradH;      // horizontal shades: light end / middle / far end
+uniform vec3  u_gradV;      // vertical shades: light end / middle / far end
+
 float hash(vec2 p) {
   return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+}
+
+// Three-stop gradient: piecewise-linear through (0, s.x) (mid, s.y) (1, s.z)
+float grad3(vec3 s, float mid, float x) {
+  return x < mid
+    ? mix(s.x, s.y, x / max(mid, 1e-3))
+    : mix(s.y, s.z, (x - mid) / max(1.0 - mid, 1e-3));
 }
 
 // Smooth value noise — spatially coherent, for jitter that must not read
@@ -133,9 +152,11 @@ void main() {
   // Rounded tow cross-section — the curved face of each "tile"
   float hc = pow(sin(3.14159 * across), 0.65);
 
-  // Crimp: the tow dips where it dives under the crossing tow
+  // Crimp: the tow dips where it dives under the crossing tow. uLen is the
+  // 0..1 position along the visible two-cell tow segment.
   float span  = mix(t4 - 2.0, 1.0 - t4, warpTop);
-  float crimp = 0.86 + 0.14 * sin(3.14159 * clamp((span + along) * 0.5, 0.0, 1.0));
+  float uLen  = clamp((span + along) * 0.5, 0.0, 1.0);
+  float crimp = 0.86 + 0.14 * sin(3.14159 * uLen);
 
   // Fibre striations along the tow, plus a faint filament sparkle
   float fib     = 0.5 + 0.5 * sin((across + hash(vec2(towId, warpTop)) * 3.1) * 40.0);
@@ -144,6 +165,25 @@ void main() {
 
   float shade = (0.30 + 0.70 * hc) * crimp;
   shade *= 0.90 + 0.07 * fib + 0.06 * sparkle;
+
+  // Directional tow lighting: carbon fiber's anisotropic reflection. The
+  // idle light sits at u_lightAngle; while hovering, the cursor becomes a
+  // point light. Horizontal tows use a light-aware gradient anchored to the
+  // lit end; vertical tows use their own gradient class — a positional
+  // top / middle / bottom ramp along the segment.
+  vec2 Lidle = vec2(cos(u_lightAngle), -sin(u_lightAngle));
+  vec2 Lcur  = -toM / max(d, 1e-3);
+  vec2 L     = normalize(mix(Lidle, Lcur, u_strength * u_lightMix) + 1e-4);
+  // horizontal tows flip their ramp with the light's x component; vertical
+  // tows with its y component (lit from the top by default, flipping when
+  // the cursor light moves below), each scaled by axis alignment
+  float flipH = smoothstep(-0.25, 0.25, L.x);
+  float flipV = smoothstep(-0.25, 0.25, L.y);
+  float gH = grad3(u_gradH, u_gradMidH, mix(uLen, 1.0 - uLen, flipH));
+  float gV = grad3(u_gradV, u_gradMidV, mix(uLen, 1.0 - uLen, flipV));
+  shade += mix(u_litBaseH, u_litBaseV, warpTop) * hc;
+  shade += mix((gH - 0.5) * 2.0 * u_gradIntH * abs(L.x),
+               (gV - 0.5) * 2.0 * u_gradIntV * abs(L.y), warpTop) * hc;
 
   // Idle life: a slow diagonal sheen sweeping the weave
   float band  = (frag.x + frag.y) / (u_res.x + u_res.y);
@@ -344,13 +384,34 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
       raySpread: gl.getUniformLocation(prog, 'u_raySpread'),
       rayJitter: gl.getUniformLocation(prog, 'u_rayJitter'),
       rayLean: gl.getUniformLocation(prog, 'u_rayLean'),
+      lightAngle: gl.getUniformLocation(prog, 'u_lightAngle'),
+      lightMix: gl.getUniformLocation(prog, 'u_lightMix'),
+      litBaseH: gl.getUniformLocation(prog, 'u_litBaseH'),
+      litBaseV: gl.getUniformLocation(prog, 'u_litBaseV'),
+      gradIntH: gl.getUniformLocation(prog, 'u_gradIntH'),
+      gradIntV: gl.getUniformLocation(prog, 'u_gradIntV'),
+      gradMidH: gl.getUniformLocation(prog, 'u_gradMidH'),
+      gradMidV: gl.getUniformLocation(prog, 'u_gradMidV'),
+      gradH: gl.getUniformLocation(prog, 'u_gradH'),
+      gradV: gl.getUniformLocation(prog, 'u_gradV'),
     }
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2)
 
-    // Panel-tunable uniforms, re-read every frame so slider changes are live
-    const applyTuning = () => {
-      const T = WEAVE_TUNING
+    // Light/dark tuning profiles, blended with the same easing as the mode
+    // crossfade and re-read every frame so slider changes are live
+    const blended: WeaveTuning = { ...WEAVE_TUNING.light }
+    const blendTuning = (b: number) => {
+      const L = WEAVE_TUNING.light
+      const D = WEAVE_TUNING.dark
+      for (const k in L) {
+        const key = k as keyof WeaveTuning
+        blended[key] = L[key] + (D[key] - L[key]) * b
+      }
+      return blended
+    }
+
+    const applyTuning = (T: WeaveTuning) => {
       gl.uniform1f(U.cell, T.cell * dpr)
       gl.uniform1f(U.radius, T.radius)
       gl.uniform1f(U.ambient, T.ambient)
@@ -364,8 +425,18 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
       gl.uniform1f(U.raySpread, T.raySpread)
       gl.uniform1f(U.rayJitter, T.rayJitter)
       gl.uniform1f(U.rayLean, T.rayLean)
+      gl.uniform1f(U.lightAngle, (T.lightAngle * Math.PI) / 180)
+      gl.uniform1f(U.lightMix, T.lightMix)
+      gl.uniform1f(U.litBaseH, T.baseH)
+      gl.uniform1f(U.litBaseV, T.baseV)
+      gl.uniform1f(U.gradIntH, T.gradIntH)
+      gl.uniform1f(U.gradIntV, T.gradIntV)
+      gl.uniform1f(U.gradMidH, T.gradMidH)
+      gl.uniform1f(U.gradMidV, T.gradMidV)
+      gl.uniform3f(U.gradH, T.gradH0, T.gradH1, T.gradH2)
+      gl.uniform3f(U.gradV, T.gradV0, T.gradV1, T.gradV2)
     }
-    applyTuning()
+    applyTuning(blendTuning(MODE_PARAMS[mode].dark))
 
     // Mode parameters, eased toward `target` every frame for a smooth
     // crossfade when the toggle changes
@@ -375,8 +446,8 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
     const applyModeUniforms = () => {
       gl.uniform3f(U.bg, cur.bg[0], cur.bg[1], cur.bg[2])
       gl.uniform1f(U.contrast, cur.contrast)
-      gl.uniform1f(U.lift, cur.lift * WEAVE_TUNING.lift)
-      gl.uniform1f(U.color, cur.color * WEAVE_TUNING.color)
+      gl.uniform1f(U.lift, cur.lift * blended.lift)
+      gl.uniform1f(U.color, cur.color * blended.color)
       gl.uniform1f(U.dark, cur.dark)
     }
     applyModeUniforms()
@@ -449,6 +520,7 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
         cur.color = p.color
         cur.dark = p.dark
         cur.bg = [...target.bg]
+        applyTuning(blendTuning(cur.dark))
         applyModeUniforms()
         draw()
       }
@@ -487,7 +559,7 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
       cur.dark += (target.dark - cur.dark) * km
       for (let i = 0; i < 3; i++) cur.bg[i] += (target.bg[i] - cur.bg[i]) * km
 
-      applyTuning()
+      applyTuning(blendTuning(cur.dark))
       applyModeUniforms()
       gl.uniform1f(U.time, t)
       gl.uniform2f(U.mouse, mx, my)
