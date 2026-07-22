@@ -1,7 +1,6 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { cn } from '@/lib/utils'
 import type { WeaveMode } from '@/components/carbon-weave'
 
 /**
@@ -26,7 +25,8 @@ export type WeaveTuning = {
   rayFade: number
   raySpread: number
   rayJitter: number
-  rayLean: number
+  rayAngle: number
+  rayLen: number
   lightAngle: number
   lightMix: number
   baseH: number
@@ -58,7 +58,8 @@ export const WEAVE_LIGHT_DEFAULTS: WeaveTuning = {
   rayFade: 0.18,
   raySpread: 1,
   rayJitter: 0.2,
-  rayLean: 0.25,
+  rayAngle: 0,
+  rayLen: 1,
   lightAngle: 135,
   lightMix: 1,
   baseH: 0.1,
@@ -76,40 +77,72 @@ export const WEAVE_LIGHT_DEFAULTS: WeaveTuning = {
 }
 
 export const WEAVE_DARK_DEFAULTS: WeaveTuning = {
-  cell: 30,
-  radius: 0.15,
+  cell: 27,
+  radius: 0.13,
   lift: 2,
-  color: 1.5,
-  ambient: 0.065,
-  seamStr: 0.55,
-  seamTint: 0.25,
-  spreadR: 1.55,
-  haloStr: 0.15,
+  color: 0.85,
+  ambient: 0.08,
+  seamStr: 0.95,
+  seamTint: 0.3,
+  spreadR: 1.1,
+  haloStr: 0.24,
   haloRad: 0.85,
-  rayStr: 0.5,
-  rayFade: 0.22,
-  raySpread: 2.5,
-  rayJitter: 0.28,
-  rayLean: 0.2,
-  lightAngle: 110,
+  rayStr: 0.2,
+  rayFade: 0.16,
+  raySpread: 0.1,
+  rayJitter: 0.06,
+  rayAngle: 0,
+  rayLen: 1,
+  lightAngle: 140,
   lightMix: 1,
-  baseH: 0,
+  baseH: -0.3,
   gradIntH: 0.6,
   gradMidH: 0.5,
   gradH0: 1,
   gradH1: 0.15,
   gradH2: 0,
-  baseV: -0.06,
-  gradIntV: 0.15,
-  gradMidV: 0.5,
-  gradV0: 0.55,
-  gradV1: 0.3,
+  baseV: 0.03,
+  gradIntV: 0.6,
+  gradMidV: 0.35,
+  gradV0: 1,
+  gradV1: 0.5,
   gradV2: 0,
 }
 
 export const WEAVE_TUNING: { light: WeaveTuning; dark: WeaveTuning } = {
   light: { ...WEAVE_LIGHT_DEFAULTS },
   dark: { ...WEAVE_DARK_DEFAULTS },
+}
+
+/**
+ * Container-level effects, applied as CSS on the fixed background layer
+ * (#weave-container) and its overlay (#weave-gradient). Both default to off.
+ */
+export type WeaveContainer = {
+  opacityOn: boolean
+  opacity: number
+  gradOn: boolean
+  gradMode: 'color' | 'transparent'
+  gradColor: string
+  gradAngle: number
+  gradStart: number
+  gradEnd: number
+}
+
+export const WEAVE_CONTAINER_DEFAULTS: WeaveContainer = {
+  opacityOn: false,
+  opacity: 1,
+  gradOn: false,
+  gradMode: 'color',
+  gradColor: '#0a0a0a',
+  gradAngle: 180,
+  gradStart: 40,
+  gradEnd: 100,
+}
+
+export const WEAVE_CONTAINER: { light: WeaveContainer; dark: WeaveContainer } = {
+  light: { ...WEAVE_CONTAINER_DEFAULTS },
+  dark: { ...WEAVE_CONTAINER_DEFAULTS },
 }
 
 type SliderDef = {
@@ -174,10 +207,11 @@ const GROUPS: { title: string; items: SliderDef[] }[] = [
     title: 'Dark · streaks',
     items: [
       { key: 'rayStr', label: 'Streak brightness', min: 0, max: 1.2, step: 0.02 },
+      { key: 'rayLen', label: 'Streak length', min: 0.4, max: 3, step: 0.05 },
       { key: 'rayFade', label: 'Streak fade', min: 0.06, max: 0.4, step: 0.01 },
       { key: 'raySpread', label: 'Streak blur', min: 0, max: 2.5, step: 0.05 },
       { key: 'rayJitter', label: 'Streak wobble', min: 0, max: 0.8, step: 0.02 },
-      { key: 'rayLean', label: 'Streak lean', min: 0, max: 0.8, step: 0.02 },
+      { key: 'rayAngle', label: 'Streak angle', min: 0, max: 360, step: 5 },
     ],
   },
 ]
@@ -187,26 +221,87 @@ function fmt(v: number, step: number) {
   return v.toFixed(decimals)
 }
 
+function CRange({
+  label,
+  min,
+  max,
+  step,
+  value,
+  onChange,
+}: {
+  label: string
+  min: number
+  max: number
+  step: number
+  value: number
+  onChange: (v: number) => void
+}) {
+  return (
+    <label className="block">
+      <span className="flex items-baseline justify-between text-[11px]">
+        <span>{label}</span>
+        <span className="font-mono text-muted-foreground">{fmt(value, step)}</span>
+      </span>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(parseFloat(e.target.value))}
+        className="mt-0.5 block h-4 w-full cursor-pointer"
+        style={{ accentColor: 'var(--accent)' }}
+      />
+    </label>
+  )
+}
+
 export function WeaveTuningPanel({ mode }: { mode: WeaveMode }) {
   const profile = mode === 'dark' ? 'dark' : 'light'
   const [values, setValues] = useState<WeaveTuning>({ ...WEAVE_TUNING[profile] })
+  const [cvals, setCvals] = useState<WeaveContainer>({ ...WEAVE_CONTAINER[profile] })
   const [open, setOpen] = useState(true)
 
   // Re-sync the sliders whenever the edited profile switches with the mode
   useEffect(() => {
     setValues({ ...WEAVE_TUNING[profile] })
+    setCvals({ ...WEAVE_CONTAINER[profile] })
   }, [profile])
 
   const set = (key: keyof WeaveTuning, v: number) => {
     WEAVE_TUNING[profile][key] = v
     setValues((s) => ({ ...s, [key]: v }))
   }
+  const setC = <K extends keyof WeaveContainer>(key: K, v: WeaveContainer[K]) => {
+    WEAVE_CONTAINER[profile][key] = v
+    setCvals((s) => ({ ...s, [key]: v }))
+  }
   const reset = () => {
     const defaults =
       profile === 'dark' ? WEAVE_DARK_DEFAULTS : WEAVE_LIGHT_DEFAULTS
     Object.assign(WEAVE_TUNING[profile], defaults)
     setValues({ ...defaults })
+    Object.assign(WEAVE_CONTAINER[profile], WEAVE_CONTAINER_DEFAULTS)
+    setCvals({ ...WEAVE_CONTAINER_DEFAULTS })
   }
+
+  // Apply container-level effects as CSS on the background layer
+  useEffect(() => {
+    const cont = document.getElementById('weave-container')
+    const grad = document.getElementById('weave-gradient')
+    if (!cont || !grad) return
+    cont.style.opacity = cvals.opacityOn ? String(cvals.opacity) : ''
+    grad.style.background =
+      cvals.gradOn && cvals.gradMode === 'color'
+        ? `linear-gradient(${cvals.gradAngle}deg, transparent ${cvals.gradStart}%, ${cvals.gradColor} ${cvals.gradEnd}%)`
+        : ''
+    const mask =
+      cvals.gradOn && cvals.gradMode === 'transparent'
+        ? `linear-gradient(${cvals.gradAngle}deg, black ${cvals.gradStart}%, transparent ${cvals.gradEnd}%)`
+        : ''
+    cont.style.maskImage = mask
+    cont.style.webkitMaskImage = mask
+  }, [cvals])
 
   return (
     <div className="fixed right-4 bottom-4 z-[60] w-72 overflow-hidden rounded-xl border border-border/60 bg-card/85 text-card-foreground shadow-xl backdrop-blur-md">
@@ -247,28 +342,109 @@ export function WeaveTuningPanel({ mode }: { mode: WeaveMode }) {
               </p>
               <div className="space-y-2.5">
                 {group.items.map((s) => (
-                  <label key={s.key} className="block">
-                    <span className="flex items-baseline justify-between text-[11px]">
-                      <span>{s.label}</span>
-                      <span className="font-mono text-muted-foreground">
-                        {fmt(values[s.key], s.step)}
-                      </span>
-                    </span>
-                    <input
-                      type="range"
-                      min={s.min}
-                      max={s.max}
-                      step={s.step}
-                      value={values[s.key]}
-                      onChange={(e) => set(s.key, parseFloat(e.target.value))}
-                      className={cn('mt-0.5 block h-4 w-full cursor-pointer')}
-                      style={{ accentColor: 'var(--accent)' }}
-                    />
-                  </label>
+                  <CRange
+                    key={s.key}
+                    label={s.label}
+                    min={s.min}
+                    max={s.max}
+                    step={s.step}
+                    value={values[s.key]}
+                    onChange={(v) => set(s.key, v)}
+                  />
                 ))}
               </div>
             </div>
           ))}
+
+          <div>
+            <p className="mb-2 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
+              Container
+            </p>
+            <div className="space-y-2.5">
+              <label className="flex items-center justify-between text-[11px]">
+                <span>Opacity override</span>
+                <input
+                  type="checkbox"
+                  checked={cvals.opacityOn}
+                  onChange={(e) => setC('opacityOn', e.target.checked)}
+                  className="cursor-pointer"
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+              </label>
+              {cvals.opacityOn && (
+                <CRange
+                  label="Opacity"
+                  min={0}
+                  max={1}
+                  step={0.01}
+                  value={cvals.opacity}
+                  onChange={(v) => setC('opacity', v)}
+                />
+              )}
+              <label className="flex items-center justify-between text-[11px]">
+                <span>Gradient fade</span>
+                <input
+                  type="checkbox"
+                  checked={cvals.gradOn}
+                  onChange={(e) => setC('gradOn', e.target.checked)}
+                  className="cursor-pointer"
+                  style={{ accentColor: 'var(--accent)' }}
+                />
+              </label>
+              {cvals.gradOn && (
+                <>
+                  <label className="flex items-center justify-between text-[11px]">
+                    <span>Fade to</span>
+                    <select
+                      value={cvals.gradMode}
+                      onChange={(e) =>
+                        setC('gradMode', e.target.value as 'color' | 'transparent')
+                      }
+                      className="cursor-pointer rounded border border-border/60 bg-card px-1.5 py-0.5 text-[11px]"
+                    >
+                      <option value="color">Colour</option>
+                      <option value="transparent">Transparent</option>
+                    </select>
+                  </label>
+                  {cvals.gradMode === 'color' && (
+                    <label className="flex items-center justify-between text-[11px]">
+                      <span>Colour</span>
+                      <input
+                        type="color"
+                        value={cvals.gradColor}
+                        onChange={(e) => setC('gradColor', e.target.value)}
+                        className="h-6 w-10 cursor-pointer rounded border border-border/60 bg-transparent"
+                      />
+                    </label>
+                  )}
+                  <CRange
+                    label="Angle"
+                    min={0}
+                    max={360}
+                    step={5}
+                    value={cvals.gradAngle}
+                    onChange={(v) => setC('gradAngle', v)}
+                  />
+                  <CRange
+                    label="Fade start %"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={cvals.gradStart}
+                    onChange={(v) => setC('gradStart', v)}
+                  />
+                  <CRange
+                    label="Fade end %"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={cvals.gradEnd}
+                    onChange={(v) => setC('gradEnd', v)}
+                  />
+                </>
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>

@@ -227,8 +227,10 @@
     }
   }
 
+  /* fill-mode backwards, NOT both: a retained end keyframe would override
+     the tuning panel's inline opacity forever */
   .bg-load {
-    animation: bg-in 1.1s ease-out both;
+    animation: bg-in 1.1s ease-out backwards;
   }
 
   @keyframes nav-in {

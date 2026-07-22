@@ -41,8 +41,11 @@ export function CarbonLogo({
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       <CarbonMark className={cn('h-7 w-7', markClassName)} />
       <span className="text-[15px] font-semibold tracking-tight text-foreground">
-        Carbon
-        <span className="text-muted-foreground">Studio</span>
+        Carbon Weave
+        <span className="hidden text-muted-foreground sm:inline">
+          {' '}
+          Effect Landing Page
+        </span>
       </span>
     </span>
   )

@@ -34,7 +34,7 @@ function HeroShell({
 function PrimaryCta({ children }: { children: ReactNode }) {
   return (
     <a
-      href="mailto:CarbonStudio.TechSupport@scotiabank.com"
+      href="mailto:CarbonWeaveEffect.TechSupport@scotiabank.com"
       className="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
     >
       {children}
@@ -58,9 +58,9 @@ function HeroHome() {
         value.
       </h1>
       <p className="mt-8 max-w-xl text-pretty text-lg leading-relaxed text-muted-foreground">
-        Carbon Studio is a small, specialized team working entirely on internal
-        products and platforms. We move fast on the systems our organization
-        depends on — from first prototype to production scale.
+        We are a small, specialized team working entirely on internal products
+        and platforms. We move fast on the systems our organization depends on
+        — from first prototype to production scale.
       </p>
       <dl className="mt-16 grid max-w-3xl grid-cols-2 gap-x-6 gap-y-8 border-t border-border pt-10 sm:grid-cols-4">
         {[
@@ -138,7 +138,7 @@ function HeroAbout() {
         <span className="font-light text-muted-foreground">like our own.</span>
       </h1>
       <p className="mt-8 max-w-2xl text-pretty text-lg leading-relaxed text-muted-foreground">
-        Carbon Studio was founded on a simple belief: great software comes from
+        The studio was founded on a simple belief: great software comes from
         small, high-performance teams of people who care deeply about the
         details. We skip the account managers and hand-offs — you work directly
         with the people building your product.
@@ -190,10 +190,10 @@ function HeroValues() {
 /* ------------------------------------------------------------------ */
 
 const team = [
-  { name: 'Elena Ruiz', role: 'Founder · Engineering' },
-  { name: 'Marcus Feld', role: 'Principal Engineer' },
-  { name: 'Nadia Cole', role: 'Design Lead' },
-  { name: 'Theo Marsh', role: 'Staff Engineer' },
+  'Founder · Engineering',
+  'Principal Engineer',
+  'Design Lead',
+  'Staff Engineer',
 ]
 
 function HeroTeam() {
@@ -204,13 +204,10 @@ function HeroTeam() {
         <span className="font-light text-muted-foreground">No hand-offs.</span>
       </h1>
       <ul className="mt-12 grid max-w-3xl gap-x-8 gap-y-5 sm:grid-cols-2">
-        {team.map((m, i) => (
-          <li key={m.name} className="flex items-center gap-4">
+        {team.map((role, i) => (
+          <li key={role} className="flex items-center gap-4">
             <NumberedDot value={i + 1} variant="solid" size="md" />
-            <div>
-              <p className="text-lg font-medium tracking-tight">{m.name}</p>
-              <p className="text-sm text-muted-foreground">{m.role}</p>
-            </div>
+            <p className="text-lg font-medium tracking-tight">{role}</p>
           </li>
         ))}
       </ul>

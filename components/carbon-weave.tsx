@@ -62,7 +62,8 @@ uniform float u_rayStr;   // dark: streak brightness
 uniform float u_rayFade;  // dark: per-step streak fade
 uniform float u_raySpread;// dark: streak feather cone width
 uniform float u_rayJitter;// dark: streak direction wobble
-uniform float u_rayLean;  // dark: streak outward lean
+uniform float u_rayAngle; // dark: streak field rotation, radians (0 = radial)
+uniform float u_rayLen;   // dark: streak length/height multiplier
 
 // Directional tow lighting (anisotropic carbon-fiber reflection)
 uniform float u_lightAngle; // idle light direction, radians
@@ -242,18 +243,19 @@ void main() {
     float gapW = pow(1.0 - hc, 1.4);
     col += seamCol * gapW * inflW * u_seamStr * u_dark;
 
-    // one clean beam of off-white streaks rising from the seams. The outward
-    // lean fades to zero at the cursor so the beam direction has no
-    // singularity there — no visible focal point at the centre.
+    // off-white streaks radiating evenly in all directions from the cursor.
+    // u_rayAngle rotates the whole field (0 = straight outward, 90 = swirl);
+    // the innermost core fades out since radial direction is undefined there.
     vec3 glow = vec3(0.86, 0.88, 0.92);
-    vec2 dirM = toM / max(d, 1e-3);
-    float lean = u_rayLean * smoothstep(0.0, r * 0.35, d);
-    vec2 sd0 = normalize(vec2(0.0, 0.9) - dirM * lean);
+    vec2 outw = toM / max(d, 1e-3);
+    float ca = cos(u_rayAngle);
+    float sa = sin(u_rayAngle);
+    vec2 sd0 = -vec2(outw.x * ca - outw.y * sa, outw.x * sa + outw.y * ca);
     vec2 pp = vec2(-sd0.y, sd0.x);
     vec2 sd = normalize(sd0 + pp * (vnoise(frag / (u_cell * 1.5)) - 0.5) * u_rayJitter);
     float rays = 0.0;
     for (int i = 1; i <= 8; i++) {
-      vec2 sp = frag + sd * (u_cell * 0.8) * float(i);
+      vec2 sp = frag + sd * (u_cell * 0.8 * u_rayLen) * float(i);
       vec2 sm = sp - u_mouse;
       float sInfl = exp(-dot(sm, sm) / (rw * rw)) * u_strength;
       float srcVar = 0.75 + 0.25 * hash(floor(sp / u_cell));
@@ -265,7 +267,7 @@ void main() {
               + weaveGap(sp - pp * spread);
       rays += (g / 3.0) * sInfl * srcVar * exp(-float(i) * u_rayFade);
     }
-    col += glow * rays * u_rayStr * u_dark;
+    col += glow * rays * u_rayStr * smoothstep(0.0, r * 0.12, d) * u_dark;
 
     // the circular cursor glow itself: deliberately tighter than the seam
     // and streak influence
@@ -383,7 +385,8 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
       rayFade: gl.getUniformLocation(prog, 'u_rayFade'),
       raySpread: gl.getUniformLocation(prog, 'u_raySpread'),
       rayJitter: gl.getUniformLocation(prog, 'u_rayJitter'),
-      rayLean: gl.getUniformLocation(prog, 'u_rayLean'),
+      rayAngle: gl.getUniformLocation(prog, 'u_rayAngle'),
+      rayLen: gl.getUniformLocation(prog, 'u_rayLen'),
       lightAngle: gl.getUniformLocation(prog, 'u_lightAngle'),
       lightMix: gl.getUniformLocation(prog, 'u_lightMix'),
       litBaseH: gl.getUniformLocation(prog, 'u_litBaseH'),
@@ -424,7 +427,8 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
       gl.uniform1f(U.rayFade, T.rayFade)
       gl.uniform1f(U.raySpread, T.raySpread)
       gl.uniform1f(U.rayJitter, T.rayJitter)
-      gl.uniform1f(U.rayLean, T.rayLean)
+      gl.uniform1f(U.rayAngle, (T.rayAngle * Math.PI) / 180)
+      gl.uniform1f(U.rayLen, T.rayLen)
       gl.uniform1f(U.lightAngle, (T.lightAngle * Math.PI) / 180)
       gl.uniform1f(U.lightMix, T.lightMix)
       gl.uniform1f(U.litBaseH, T.baseH)

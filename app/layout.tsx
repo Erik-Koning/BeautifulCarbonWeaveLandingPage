@@ -20,9 +20,9 @@ const instrumentSerif = Instrument_Serif({
 })
 
 export const metadata: Metadata = {
-  title: 'Carbon Studio — Product engineering & design',
+  title: 'Carbon Weave Effect Landing Page',
   description:
-    'Carbon Studio is a product engineering and design studio building precise, durable digital products for ambitious teams.',
+    'Carbon Weave Effect Landing Page — an interactive WebGL carbon-fiber weave background that warps, lights, and reveals colour around the cursor.',
   icons: {
     icon: [
       {

@@ -70,7 +70,7 @@ export function SiteHeader({
           onClick={() => onSelect('home')}
           onMouseEnter={() => onSelect('home')}
           className="cursor-pointer focus:outline-none"
-          aria-label="Carbon Studio home"
+          aria-label="Carbon Weave Effect Landing Page home"
         >
           <CarbonLogo />
         </button>
@@ -105,7 +105,7 @@ export function SiteHeader({
         <div className="flex items-center gap-3">
           <ModeToggle mode={mode} onModeChange={onModeChange} />
           <a
-            href="mailto:CarbonStudio.TechSupport@scotiabank.com"
+            href="mailto:CarbonWeaveEffect.TechSupport@scotiabank.com"
             className="hidden items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 sm:inline-flex"
           >
             Start a project
@@ -160,7 +160,7 @@ export function SiteHeader({
               </button>
             ))}
             <a
-              href="mailto:CarbonStudio.TechSupport@scotiabank.com"
+              href="mailto:CarbonWeaveEffect.TechSupport@scotiabank.com"
               onClick={() => setOpen(false)}
               className="mt-3 mb-2 inline-flex items-center justify-center rounded-full bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground"
             >

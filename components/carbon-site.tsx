@@ -27,9 +27,15 @@ export function CarbonSite() {
     <>
       {/* Persistent background: mounted once, shared by every page so the
           weave (and its cursor state) never resets on page swaps */}
-      <div aria-hidden="true" className="bg-load pointer-events-none fixed inset-0 z-0">
+      <div
+        id="weave-container"
+        aria-hidden="true"
+        className="bg-load pointer-events-none fixed inset-0 z-0"
+      >
         <div className="dot-grid absolute inset-0 text-foreground/[0.06]" />
         <CarbonWeave mode={mode} />
+        {/* container gradient fade, driven by the tuning panel */}
+        <div id="weave-gradient" className="absolute inset-0" />
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-transparent to-background" />
       </div>
       <SiteHeader
