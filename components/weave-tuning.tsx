@@ -14,7 +14,9 @@ export type WeaveTuning = {
   cell: number
   radius: number
   lift: number
+  liftArea: number
   color: number
+  glowArea: number
   ambient: number
   seamStr: number
   seamTint: number
@@ -26,16 +28,19 @@ export type WeaveTuning = {
   raySpread: number
   rayJitter: number
   rayAngle: number
+  rayTilt: number
   rayLen: number
   lightAngle: number
   lightMix: number
   baseH: number
+  proxH: number
   gradIntH: number
   gradMidH: number
   gradH0: number
   gradH1: number
   gradH2: number
   baseV: number
+  proxV: number
   gradIntV: number
   gradMidV: number
   gradV0: number
@@ -47,7 +52,9 @@ export const WEAVE_LIGHT_DEFAULTS: WeaveTuning = {
   cell: 30,
   radius: 0.26,
   lift: 1,
+  liftArea: 1,
   color: 1,
+  glowArea: 1,
   ambient: 0.065,
   seamStr: 0.55,
   seamTint: 0.25,
@@ -58,17 +65,20 @@ export const WEAVE_LIGHT_DEFAULTS: WeaveTuning = {
   rayFade: 0.18,
   raySpread: 1,
   rayJitter: 0.2,
-  rayAngle: 0,
+  rayAngle: 90,
+  rayTilt: 0.75,
   rayLen: 1,
   lightAngle: 135,
   lightMix: 1,
   baseH: 0.1,
+  proxH: 0,
   gradIntH: 0.18,
   gradMidH: 0.5,
   gradH0: 0.9,
   gradH1: 0.5,
   gradH2: 0.1,
   baseV: -0.06,
+  proxV: 0,
   gradIntV: 0.15,
   gradMidV: 0.5,
   gradV0: 0.1,
@@ -80,28 +90,33 @@ export const WEAVE_DARK_DEFAULTS: WeaveTuning = {
   cell: 27,
   radius: 0.13,
   lift: 2,
+  liftArea: 2,
   color: 0.85,
+  glowArea: 0.95,
   ambient: 0.08,
   seamStr: 0.95,
   seamTint: 0.3,
   spreadR: 1.1,
-  haloStr: 0.24,
-  haloRad: 0.85,
-  rayStr: 0.2,
-  rayFade: 0.16,
-  raySpread: 0.1,
-  rayJitter: 0.06,
-  rayAngle: 0,
-  rayLen: 1,
+  haloStr: 0.245,
+  haloRad: 0.75,
+  rayStr: 0.38,
+  rayFade: 0.4,
+  raySpread: 0.15,
+  rayJitter: 0.08,
+  rayAngle: 90,
+  rayTilt: 0.7,
+  rayLen: 1.3,
   lightAngle: 140,
   lightMix: 1,
   baseH: -0.3,
+  proxH: 0.6,
   gradIntH: 0.6,
   gradMidH: 0.5,
   gradH0: 1,
-  gradH1: 0.15,
+  gradH1: 0.25,
   gradH2: 0,
   baseV: 0.03,
+  proxV: 0.6,
   gradIntV: 0.6,
   gradMidV: 0.35,
   gradV0: 1,
@@ -160,7 +175,9 @@ const GROUPS: { title: string; items: SliderDef[] }[] = [
       { key: 'cell', label: 'Cell size', min: 16, max: 56, step: 1 },
       { key: 'radius', label: 'Warp radius', min: 0.12, max: 0.5, step: 0.01 },
       { key: 'lift', label: 'Protrusion', min: 0, max: 2, step: 0.05 },
+      { key: 'liftArea', label: 'Protrusion area', min: 0.3, max: 2.5, step: 0.05 },
       { key: 'color', label: 'Colour reveal', min: 0, max: 1.5, step: 0.05 },
+      { key: 'glowArea', label: 'Glow area', min: 0.3, max: 2.5, step: 0.05 },
     ],
   },
   {
@@ -174,6 +191,7 @@ const GROUPS: { title: string; items: SliderDef[] }[] = [
     title: 'Horizontal tows',
     items: [
       { key: 'baseH', label: 'Base level', min: -0.3, max: 0.3, step: 0.01 },
+      { key: 'proxH', label: 'Proximity light', min: -0.6, max: 0.6, step: 0.01 },
       { key: 'gradIntH', label: 'Gradient intensity', min: 0, max: 0.6, step: 0.01 },
       { key: 'gradMidH', label: 'Gradient span mid', min: 0.1, max: 0.9, step: 0.05 },
       { key: 'gradH0', label: 'Shade · light end', min: 0, max: 1, step: 0.05 },
@@ -185,6 +203,7 @@ const GROUPS: { title: string; items: SliderDef[] }[] = [
     title: 'Vertical tows',
     items: [
       { key: 'baseV', label: 'Base level', min: -0.3, max: 0.3, step: 0.01 },
+      { key: 'proxV', label: 'Proximity light', min: -0.6, max: 0.6, step: 0.01 },
       { key: 'gradIntV', label: 'Gradient intensity', min: 0, max: 0.6, step: 0.01 },
       { key: 'gradMidV', label: 'Gradient span mid', min: 0.1, max: 0.9, step: 0.05 },
       { key: 'gradV0', label: 'Shade · top', min: 0, max: 1, step: 0.05 },
@@ -212,6 +231,7 @@ const GROUPS: { title: string; items: SliderDef[] }[] = [
       { key: 'raySpread', label: 'Streak blur', min: 0, max: 2.5, step: 0.05 },
       { key: 'rayJitter', label: 'Streak wobble', min: 0, max: 0.8, step: 0.02 },
       { key: 'rayAngle', label: 'Streak angle', min: 0, max: 360, step: 5 },
+      { key: 'rayTilt', label: 'Streak tilt', min: 0, max: 1, step: 0.05 },
     ],
   },
 ]
@@ -304,7 +324,10 @@ export function WeaveTuningPanel({ mode }: { mode: WeaveMode }) {
   }, [cvals])
 
   return (
-    <div className="fixed right-4 bottom-4 z-[60] w-72 overflow-hidden rounded-xl border border-border/60 bg-card/85 text-card-foreground shadow-xl backdrop-blur-md">
+    <div
+      id="weave-tuning-card"
+      className="fixed right-4 bottom-4 z-[60] w-72 overflow-hidden rounded-xl border border-border/60 bg-card/85 text-card-foreground shadow-xl backdrop-blur-md"
+    >
       <div className="flex items-center justify-between px-3.5 py-2.5">
         <span className="text-xs font-semibold tracking-wide uppercase">
           Weave tuning ·{' '}

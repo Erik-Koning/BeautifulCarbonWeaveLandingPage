@@ -51,11 +51,11 @@ function HeroHome() {
   return (
     <HeroShell index="00" eyebrow="Internal product & platform team">
       <h1 className="mt-8 max-w-5xl text-balance text-5xl leading-[0.95] font-semibold tracking-tight sm:text-7xl lg:text-8xl">
-        We build precise
-        <br />
-        software,{' '}
-        <span className="font-light text-muted-foreground">focused on</span>{' '}
-        value.
+        Innovative software,{' '}
+        <span className="font-light text-muted-foreground">
+          for durable processes,
+        </span>{' '}
+        focused on value.
       </h1>
       <p className="mt-8 max-w-xl text-pretty text-lg leading-relaxed text-muted-foreground">
         We are a small, specialized team working entirely on internal products
@@ -64,10 +64,10 @@ function HeroHome() {
       </p>
       <dl className="mt-16 grid max-w-3xl grid-cols-2 gap-x-6 gap-y-8 border-t border-border pt-10 sm:grid-cols-4">
         {[
-          { k: '10+', v: 'Years shipping' },
-          { k: '60+', v: 'Systems in production' },
-          { k: '8', v: 'Focused specialists' },
-          { k: '100%', v: 'Internal focus' },
+          { k: 'Open', v: 'To new projects' },
+          { k: '48+', v: 'Systems in production' },
+          { k: '14', v: 'Focused specialists' },
+          { k: '100%', v: 'Internal' },
         ].map((s) => (
           <div key={s.v}>
             <dt className="text-3xl font-semibold tracking-tight sm:text-4xl">
@@ -85,12 +85,6 @@ function HeroHome() {
 /* Work                                                                */
 /* ------------------------------------------------------------------ */
 
-const projects = [
-  { name: 'Meridian', category: 'Fintech platform', year: '2025' },
-  { name: 'Fieldnote', category: 'Mobile app', year: '2024' },
-  { name: 'Lattice', category: 'Developer platform', year: '2024' },
-]
-
 function HeroWork() {
   return (
     <HeroShell index="01" eyebrow="Selected work">
@@ -101,27 +95,11 @@ function HeroWork() {
         </span>
       </h1>
       <p className="mt-8 max-w-xl text-pretty text-lg leading-relaxed text-muted-foreground">
-        Long-term partnerships with teams who care about the details. Here is a
-        small selection of recent work.
+        Long-term partnerships with teams who care about the details.
       </p>
-      <ul className="mt-12 max-w-3xl divide-y divide-border border-y border-border">
-        {projects.map((p, i) => (
-          <li key={p.name} className="flex items-center gap-5 py-5">
-            <NumberedDot value={i + 1} variant="solid" size="md" />
-            <div className="flex flex-1 flex-wrap items-baseline justify-between gap-x-4">
-              <span className="text-xl font-medium tracking-tight sm:text-2xl">
-                {p.name}
-              </span>
-              <span className="text-sm text-muted-foreground">
-                {p.category}
-              </span>
-            </div>
-            <span className="font-mono text-sm text-muted-foreground">
-              {p.year}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <div className="mt-12">
+        <PrimaryCta>Contact us</PrimaryCta>
+      </div>
     </HeroShell>
   )
 }
@@ -189,13 +167,6 @@ function HeroValues() {
 /* Team                                                                */
 /* ------------------------------------------------------------------ */
 
-const team = [
-  'Founder · Engineering',
-  'Principal Engineer',
-  'Design Lead',
-  'Staff Engineer',
-]
-
 function HeroTeam() {
   return (
     <HeroShell index="04" eyebrow="The team">
@@ -203,14 +174,6 @@ function HeroTeam() {
         Small team. Specialized people.{' '}
         <span className="font-light text-muted-foreground">No hand-offs.</span>
       </h1>
-      <ul className="mt-12 grid max-w-3xl gap-x-8 gap-y-5 sm:grid-cols-2">
-        {team.map((role, i) => (
-          <li key={role} className="flex items-center gap-4">
-            <NumberedDot value={i + 1} variant="solid" size="md" />
-            <p className="text-lg font-medium tracking-tight">{role}</p>
-          </li>
-        ))}
-      </ul>
     </HeroShell>
   )
 }

@@ -52,6 +52,8 @@ uniform float u_dark;     // 0 = face-lit light modes, 1 = seam-lit dark mode
 
 // Live-tunable parameters (see components/weave-tuning.tsx)
 uniform float u_radius;   // warp radius, fraction of viewport min side
+uniform float u_liftArea; // protrusion field radius, x warp radius
+uniform float u_glowArea; // glow/colour field radius, x warp radius
 uniform float u_ambient;  // dark: resting weave visibility
 uniform float u_seamStr;  // dark: seam glow strength
 uniform float u_seamTint; // dark: 0 = white seams, 1 = full iridescence
@@ -62,7 +64,8 @@ uniform float u_rayStr;   // dark: streak brightness
 uniform float u_rayFade;  // dark: per-step streak fade
 uniform float u_raySpread;// dark: streak feather cone width
 uniform float u_rayJitter;// dark: streak direction wobble
-uniform float u_rayAngle; // dark: streak field rotation, radians (0 = radial)
+uniform float u_rayAngle; // dark: directional beam angle, radians (90deg = up)
+uniform float u_rayTilt;  // dark: 0 = radial burst (z-aligned), 1 = full beam
 uniform float u_rayLen;   // dark: streak length/height multiplier
 
 // Directional tow lighting (anisotropic carbon-fiber reflection)
@@ -70,6 +73,8 @@ uniform float u_lightAngle; // idle light direction, radians
 uniform float u_lightMix;   // cursor takeover as light source, 0..1
 uniform float u_litBaseH;   // horizontal tows: base level offset
 uniform float u_litBaseV;   // vertical tows: base level offset
+uniform float u_proxH;      // horizontal tows: cursor-proximity lightness
+uniform float u_proxV;      // vertical tows: cursor-proximity lightness
 uniform float u_gradIntH;   // horizontal: lengthwise gradient intensity
 uniform float u_gradIntV;   // vertical: lengthwise gradient intensity
 uniform float u_gradMidH;   // horizontal: middle-shade position
@@ -120,15 +125,20 @@ float weaveGap(vec2 p) {
 void main() {
   vec2 frag = vec2(gl_FragCoord.x, u_res.y - gl_FragCoord.y);
 
-  // Cursor influence field
+  // Two cursor influence fields with independently tunable areas: rp drives
+  // the 3D protrusion (lens, tile lift, shadow ring), rg drives the glow
+  // (colour reveal, contrast opening, dark-mode light gating)
   float r    = min(u_res.x, u_res.y) * u_radius;
+  float rp   = r * u_liftArea;
+  float rg   = r * u_glowArea;
   vec2  toM  = frag - u_mouse;
   float d    = length(toM);
-  float infl = exp(-(d * d) / (r * r)) * u_strength;
+  float inflP = exp(-(d * d) / (rp * rp)) * u_strength;
+  float inflG = exp(-(d * d) / (rg * rg)) * u_strength;
 
   // Lens bulge: the weave nearest the cursor magnifies, reading as a dome
   // rising toward the screen.
-  vec2 p = u_mouse + toM * (1.0 - 0.16 * infl * u_lift);
+  vec2 p = u_mouse + toM * (1.0 - 0.16 * inflP * u_lift);
 
   vec2 g  = p / u_cell;
   vec2 id = floor(g);
@@ -136,7 +146,7 @@ void main() {
   // Per-tile lift, driven by the tile centre so each tow segment moves as one
   vec2  cellCenter = (id + 0.5) * u_cell;
   float dc   = length(cellCenter - u_mouse);
-  float lift = exp(-(dc * dc) / (r * r * 0.8)) * u_strength * u_lift;
+  float lift = exp(-(dc * dc) / (rp * rp * 0.8)) * u_strength * u_lift;
 
   // A rising tile's face magnifies; seams crack open between neighbours
   vec2 f = fract(g);
@@ -183,6 +193,9 @@ void main() {
   float gH = grad3(u_gradH, u_gradMidH, mix(uLen, 1.0 - uLen, flipH));
   float gV = grad3(u_gradV, u_gradMidV, mix(uLen, 1.0 - uLen, flipV));
   shade += mix(u_litBaseH, u_litBaseV, warpTop) * hc;
+  // proximity light: tow faces brighten as the cursor nears, per orientation,
+  // sized by the glow field
+  shade += mix(u_proxH, u_proxV, warpTop) * inflG * hc;
   shade += mix((gH - 0.5) * 2.0 * u_gradIntH * abs(L.x),
                (gV - 0.5) * 2.0 * u_gradIntV * abs(L.y), warpTop) * hc;
 
@@ -195,7 +208,7 @@ void main() {
   // while a soft shadow ring hugs the base of the bulge for depth. In dark
   // mode the faces stay unlit — all cursor light moves into the seams.
   float lm = 1.0 - u_dark;
-  float ring = exp(-pow(d - r * 0.9, 2.0) / pow(r * 0.45, 2.0)) * u_strength * u_lift;
+  float ring = exp(-pow(d - rp * 0.9, 2.0) / pow(rp * 0.45, 2.0)) * u_strength * u_lift;
   shade += lift * hc * 0.35 * lm;
   shade -= ring * (1.0 - hc) * 0.30 * lm;
   shade -= ring * 0.07 * lm;
@@ -205,8 +218,8 @@ void main() {
   // Compose the grayscale weave over the page background; contrast opens up
   // under the cursor, and the whole range flattens toward the mid tone in
   // calm mode
-  float lo = mix(0.845, 0.70, infl);
-  float hi = mix(0.26, 0.44, infl);
+  float lo = mix(0.845, 0.70, inflG);
+  float hi = mix(0.26, 0.44, inflG);
   float tone = lo + hi * clamp(shade, 0.0, 1.35);
   float mid  = lo + 0.62 * hi;
   tone = mid + (tone - mid) * u_contrast;
@@ -221,19 +234,19 @@ void main() {
   float gap  = pow(1.0 - hc, 3.0);
   float cAmt = 0.30 + 0.70 * u_color;
 
-  col += iri * gap * infl * 0.60 * cAmt * lm;
-  col  = mix(col, iri * (0.35 + 0.75 * shade), infl * 0.45 * cAmt * lm);
+  col += iri * gap * inflG * 0.60 * cAmt * lm;
+  col  = mix(col, iri * (0.35 + 0.75 * shade), inflG * 0.45 * cAmt * lm);
   col += mix(vec3(1.0), iri, 0.6) * spec * 0.55 * (0.4 + 0.6 * u_color) * lm;
 
   // ---- Dark mode: seam-lit technique --------------------------------------
   // The weave stays visible as charcoal everywhere; under the cursor the
   // faces dim slightly while a soft off-white glow rises out of the seams
   // and spreads evenly in all directions (ring-blurred, so no streaking).
-  col += vec3(shade) * u_ambient * u_dark * (1.0 - 0.55 * infl);
+  col += vec3(shade) * u_ambient * u_dark * (1.0 - 0.55 * inflG);
 
   if (u_dark > 0.01 && u_strength > 0.01) {
     // wider influence than the light modes, for a broad soft spill
-    float rw = r * u_spreadR;
+    float rw = rg * u_spreadR;
     float inflW = exp(-(d * d) / (rw * rw)) * u_strength;
 
     // near-white light pooling in the seams, with only a tint of colour.
@@ -243,14 +256,18 @@ void main() {
     float gapW = pow(1.0 - hc, 1.4);
     col += seamCol * gapW * inflW * u_seamStr * u_dark;
 
-    // off-white streaks radiating evenly in all directions from the cursor.
-    // u_rayAngle rotates the whole field (0 = straight outward, 90 = swirl);
-    // the innermost core fades out since radial direction is undefined there.
+    // Streak travel direction: u_rayTilt blends from a pure radial burst
+    // (0 — reads as a light on the z axis pointing out of the screen)
+    // toward a uniform beam at u_rayAngle (1 — e.g. 90deg = rising straight
+    // up the page). Mid values tilt the burst off the z axis.
     vec3 glow = vec3(0.86, 0.88, 0.92);
     vec2 outw = toM / max(d, 1e-3);
-    float ca = cos(u_rayAngle);
-    float sa = sin(u_rayAngle);
-    vec2 sd0 = -vec2(outw.x * ca - outw.y * sa, outw.x * sa + outw.y * ca);
+    vec2 beam = vec2(cos(u_rayAngle), -sin(u_rayAngle));
+    // The radial share of the direction fades out approaching the cursor:
+    // outw spins per-pixel at the origin, and any radial component there
+    // knots the marches into a visible artifact at the exact cursor point.
+    float radialW = (1.0 - u_rayTilt) * smoothstep(0.0, r * 0.3, d);
+    vec2 sd0 = -normalize(mix(beam, outw, radialW) + 1e-4);
     vec2 pp = vec2(-sd0.y, sd0.x);
     vec2 sd = normalize(sd0 + pp * (vnoise(frag / (u_cell * 1.5)) - 0.5) * u_rayJitter);
     float rays = 0.0;
@@ -267,11 +284,14 @@ void main() {
               + weaveGap(sp - pp * spread);
       rays += (g / 3.0) * sInfl * srcVar * exp(-float(i) * u_rayFade);
     }
-    col += glow * rays * u_rayStr * smoothstep(0.0, r * 0.12, d) * u_dark;
+    // the centre fade is only needed near pure-radial, where direction is
+    // undefined at the cursor; a directional beam stays defined everywhere
+    float centreFade = mix(smoothstep(0.0, r * 0.12, d), 1.0, u_rayTilt);
+    col += glow * rays * u_rayStr * centreFade * u_dark;
 
     // the circular cursor glow itself: deliberately tighter than the seam
     // and streak influence
-    float rh = r * u_haloRad;
+    float rh = rg * u_haloRad;
     float halo = exp(-(d * d) / (rh * rh)) * u_strength;
     col += glow * halo * u_haloStr * u_dark;
   }
@@ -375,6 +395,8 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
       color: gl.getUniformLocation(prog, 'u_color'),
       dark: gl.getUniformLocation(prog, 'u_dark'),
       radius: gl.getUniformLocation(prog, 'u_radius'),
+      liftArea: gl.getUniformLocation(prog, 'u_liftArea'),
+      glowArea: gl.getUniformLocation(prog, 'u_glowArea'),
       ambient: gl.getUniformLocation(prog, 'u_ambient'),
       seamStr: gl.getUniformLocation(prog, 'u_seamStr'),
       seamTint: gl.getUniformLocation(prog, 'u_seamTint'),
@@ -386,11 +408,14 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
       raySpread: gl.getUniformLocation(prog, 'u_raySpread'),
       rayJitter: gl.getUniformLocation(prog, 'u_rayJitter'),
       rayAngle: gl.getUniformLocation(prog, 'u_rayAngle'),
+      rayTilt: gl.getUniformLocation(prog, 'u_rayTilt'),
       rayLen: gl.getUniformLocation(prog, 'u_rayLen'),
       lightAngle: gl.getUniformLocation(prog, 'u_lightAngle'),
       lightMix: gl.getUniformLocation(prog, 'u_lightMix'),
       litBaseH: gl.getUniformLocation(prog, 'u_litBaseH'),
       litBaseV: gl.getUniformLocation(prog, 'u_litBaseV'),
+      proxH: gl.getUniformLocation(prog, 'u_proxH'),
+      proxV: gl.getUniformLocation(prog, 'u_proxV'),
       gradIntH: gl.getUniformLocation(prog, 'u_gradIntH'),
       gradIntV: gl.getUniformLocation(prog, 'u_gradIntV'),
       gradMidH: gl.getUniformLocation(prog, 'u_gradMidH'),
@@ -417,6 +442,8 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
     const applyTuning = (T: WeaveTuning) => {
       gl.uniform1f(U.cell, T.cell * dpr)
       gl.uniform1f(U.radius, T.radius)
+      gl.uniform1f(U.liftArea, T.liftArea)
+      gl.uniform1f(U.glowArea, T.glowArea)
       gl.uniform1f(U.ambient, T.ambient)
       gl.uniform1f(U.seamStr, T.seamStr)
       gl.uniform1f(U.seamTint, T.seamTint)
@@ -428,11 +455,14 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
       gl.uniform1f(U.raySpread, T.raySpread)
       gl.uniform1f(U.rayJitter, T.rayJitter)
       gl.uniform1f(U.rayAngle, (T.rayAngle * Math.PI) / 180)
+      gl.uniform1f(U.rayTilt, T.rayTilt)
       gl.uniform1f(U.rayLen, T.rayLen)
       gl.uniform1f(U.lightAngle, (T.lightAngle * Math.PI) / 180)
       gl.uniform1f(U.lightMix, T.lightMix)
       gl.uniform1f(U.litBaseH, T.baseH)
       gl.uniform1f(U.litBaseV, T.baseV)
+      gl.uniform1f(U.proxH, T.proxH)
+      gl.uniform1f(U.proxV, T.proxV)
       gl.uniform1f(U.gradIntH, T.gradIntH)
       gl.uniform1f(U.gradIntV, T.gradIntV)
       gl.uniform1f(U.gradMidH, T.gradMidH)
@@ -485,6 +515,20 @@ export function CarbonWeave({ mode = 'light' }: { mode?: WeaveMode }) {
     let hasPointer = false
 
     const onMove = (e: PointerEvent) => {
+      // While the pointer is inside the tuning card, park the weave's focus
+      // at a fixed showcase point (7.2/10 from the left, 3.3/5 up from the
+      // bottom) so the effect stays visible while sliders are being dragged
+      if ((e.target as Element | null)?.closest?.('#weave-tuning-card')) {
+        tx = w * 0.72
+        ty = h * 0.34
+        targetStrength = 1
+        if (!hasPointer) {
+          hasPointer = true
+          mx = tx
+          my = ty
+        }
+        return
+      }
       const rect = canvas.getBoundingClientRect()
       tx = (e.clientX - rect.left) * dpr
       ty = (e.clientY - rect.top) * dpr

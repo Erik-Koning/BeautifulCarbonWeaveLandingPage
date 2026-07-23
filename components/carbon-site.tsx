@@ -10,6 +10,7 @@ export function CarbonSite() {
   // Both hover and click commit the current page — hover does not revert.
   const [currentKey, setCurrentKey] = useState<PageKey>('home')
   const [mode, setMode] = useState<WeaveMode>('light')
+  const [tuningOpen, setTuningOpen] = useState(true)
 
   const changeMode = (m: WeaveMode) => {
     // Flip the theme class before React re-renders so the weave reads the
@@ -43,6 +44,8 @@ export function CarbonSite() {
         onSelect={setCurrentKey}
         mode={mode}
         onModeChange={changeMode}
+        tuningOpen={tuningOpen}
+        onTuningToggle={() => setTuningOpen((v) => !v)}
       />
       <main className="relative z-10">
         {/* key remounts the hero on every swap so the entrance animation replays */}
@@ -50,7 +53,7 @@ export function CarbonSite() {
           <Current />
         </div>
       </main>
-      <WeaveTuningPanel mode={mode} />
+      {tuningOpen && <WeaveTuningPanel mode={mode} />}
     </>
   )
 }

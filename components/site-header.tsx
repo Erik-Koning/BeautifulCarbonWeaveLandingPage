@@ -1,7 +1,7 @@
 'use client'
 
-import { useState } from 'react'
-import { Moon, Sun, SunDim } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Moon, Settings, Sun, SunDim } from 'lucide-react'
 import { CarbonLogo } from '@/components/carbon-logo'
 import { type WeaveMode } from '@/components/carbon-weave'
 import { pages, type PageKey } from '@/components/hero-pages'
@@ -12,6 +12,8 @@ interface SiteHeaderProps {
   onSelect: (key: PageKey) => void
   mode: WeaveMode
   onModeChange: (mode: WeaveMode) => void
+  tuningOpen: boolean
+  onTuningToggle: () => void
 }
 
 const displayModes: { key: WeaveMode; label: string; icon: typeof Sun }[] = [
@@ -54,11 +56,70 @@ function ModeToggle({
   )
 }
 
+function SettingsMenu({
+  mode,
+  onModeChange,
+  tuningOpen,
+  onTuningToggle,
+}: Omit<SiteHeaderProps, 'currentKey' | 'onSelect'>) {
+  const [open, setOpen] = useState(false)
+  const wrapRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onDown = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', onDown)
+    return () => document.removeEventListener('pointerdown', onDown)
+  }, [open])
+
+  return (
+    <div ref={wrapRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Display and tuning settings"
+        aria-expanded={open}
+        className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-border/60 text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <Settings className="h-4 w-4" />
+      </button>
+      {open && (
+        <div className="absolute top-full right-0 z-50 mt-2 w-60 rounded-xl border border-border/60 bg-card/90 p-3 shadow-xl backdrop-blur-md">
+          <p className="mb-2 text-[10px] font-medium tracking-wider text-muted-foreground uppercase">
+            Display mode
+          </p>
+          <ModeToggle mode={mode} onModeChange={onModeChange} />
+          <div className="mt-3 flex items-center justify-between border-t border-border/60 pt-3">
+            <span className="text-xs">Weave tuning panel</span>
+            <button
+              type="button"
+              onClick={onTuningToggle}
+              aria-pressed={tuningOpen}
+              className={cn(
+                'cursor-pointer rounded-full border px-2.5 py-1 text-[11px] transition-colors',
+                tuningOpen
+                  ? 'border-primary bg-primary text-primary-foreground'
+                  : 'border-border/60 text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {tuningOpen ? 'Shown' : 'Hidden'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 export function SiteHeader({
   currentKey,
   onSelect,
   mode,
   onModeChange,
+  tuningOpen,
+  onTuningToggle,
 }: SiteHeaderProps) {
   const [open, setOpen] = useState(false)
 
@@ -103,7 +164,12 @@ export function SiteHeader({
         </nav>
 
         <div className="flex items-center gap-3">
-          <ModeToggle mode={mode} onModeChange={onModeChange} />
+          <SettingsMenu
+            mode={mode}
+            onModeChange={onModeChange}
+            tuningOpen={tuningOpen}
+            onTuningToggle={onTuningToggle}
+          />
           <a
             href="mailto:CarbonWeaveEffect.TechSupport@scotiabank.com"
             className="hidden items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 sm:inline-flex"
